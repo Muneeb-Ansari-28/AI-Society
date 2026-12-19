@@ -102,13 +102,36 @@ class PromiseTracker:
                     fulfilled.append(p)
                     continue
 
-                # Rule 2: Delivered/Arrived at promised location
-                if location and location.lower() in content_lower and action in ["work", "trade", "talk"]:
-                    Repository.update_promise_status(db, p["id"], "fulfilled")
-                    p["status"] = "fulfilled"
-                    fulfilled.append(p)
+                # Rule 2: Delivered/Arrived at promised location (match snake_case ID or readable name)
+                if location and action in ["work", "trade", "talk"]:
+                    loc_id = location.lower()
+                    loc_readable = loc_id.replace("_", " ")
+                    loc_parts = [p for p in loc_id.split("_") if len(p) > 2]
+                    location_matched = (
+                        loc_id in content_lower
+                        or loc_readable in content_lower
+                        or (len(loc_parts) >= 2 and loc_parts[-1] in content_lower)
+                    )
+                    if location_matched:
+                        Repository.update_promise_status(db, p["id"], "fulfilled")
+                        p["status"] = "fulfilled"
+                        fulfilled.append(p)
 
         return fulfilled
+
+    @staticmethod
+    def expire_overdue_promises(db: Session, current_day: int) -> List[Dict[str, Any]]:
+        """
+        Marks active promises whose deadline_day has passed as expired.
+        """
+        active = Repository.get_active_promises(db)
+        expired: List[Dict[str, Any]] = []
+        for p in active:
+            if p["deadline_day"] < current_day:
+                Repository.update_promise_status(db, p["id"], "expired")
+                p["status"] = "expired"
+                expired.append(p)
+        return expired
 
     @staticmethod
     def format_promises_for_prompt(active_promises: List[Dict[str, Any]], agent_id: str) -> str:

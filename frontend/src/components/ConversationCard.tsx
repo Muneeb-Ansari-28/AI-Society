@@ -23,8 +23,11 @@ export const ConversationCard: React.FC = () => {
   const agentA = AGENT_PERSONALITIES[currentConvo.initiator_id];
   const agentB = AGENT_PERSONALITIES[currentConvo.receiver_id];
 
+  const formatDelta = (delta: number) => (delta >= 0 ? `+${delta}` : `${delta}`);
+  const isNegative = currentConvo.trust_delta < 0 || currentConvo.friendship_delta < 0;
+
   return (
-    <div className="fixed bottom-14 left-4 z-40 max-w-md w-full bg-gray-900/95 border border-emerald-500/70 rounded-2xl shadow-2xl backdrop-blur-md p-4 animate-in slide-in-from-bottom-5 duration-300">
+    <div className="fixed bottom-44 right-4 z-40 max-w-md w-full bg-gray-900/95 border border-emerald-500/70 rounded-2xl shadow-2xl backdrop-blur-md p-4 animate-in slide-in-from-bottom-5 duration-300">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-gray-800 pb-2 mb-2.5">
         <div className="flex items-center gap-2">
@@ -42,9 +45,11 @@ export const ConversationCard: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => setCurrentConvo(null)}
           className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
           title="Dismiss"
+          aria-label="Dismiss conversation card"
         >
           <X size={14} />
         </button>
@@ -89,11 +94,11 @@ export const ConversationCard: React.FC = () => {
         <span className="truncate pr-2 italic">
           {currentConvo.outcome}
         </span>
-        <div className="flex items-center gap-1.5 text-emerald-300 font-mono font-semibold flex-shrink-0">
+        <div className={`flex items-center gap-1.5 font-mono font-semibold flex-shrink-0 ${isNegative ? 'text-rose-300' : 'text-emerald-300'}`}>
           <TrendingUp size={12} />
-          <span>+{currentConvo.trust_delta} Trust</span>
+          <span>{formatDelta(currentConvo.trust_delta)} Trust</span>
           <span>•</span>
-          <span>+{currentConvo.friendship_delta} Friendship</span>
+          <span>{formatDelta(currentConvo.friendship_delta)} Friendship</span>
         </div>
       </div>
     </div>

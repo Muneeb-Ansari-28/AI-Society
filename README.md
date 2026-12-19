@@ -10,7 +10,7 @@
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React: 19](https://img.shields.io/badge/React-19.0-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Phaser: 3](https://img.shields.io/badge/Phaser-3.88-EA580C?logo=phaser&logoColor=white)](https://phaser.io/)
+[![Phaser: 4](https://img.shields.io/badge/Phaser-4.2.1-EA580C?logo=phaser&logoColor=white)](https://phaser.io/)
 [![Ollama: Llama 3.2](https://img.shields.io/badge/Ollama-Llama_3.2-black?logo=ollama&logoColor=white)](https://ollama.com/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector_Store-orange)](https://www.trychroma.com/)
 [![Tailwind CSS: v4](https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
@@ -115,7 +115,7 @@ Each character is rendered with customized 2D top-down sprite sheets, walking an
 
 ```
                +----------------------------------------------------+
-               |       React 19 + Phaser 3 Top-Down World           |
+               |       React 19 + Phaser 4 Top-Down World           |
                |  (Tilemap, Sprites, Speech Bubbles, Controls, UI)  |
                +-------------------------+--------------------------+
                                          | REST & WebSocket
@@ -149,9 +149,9 @@ Each character is rendered with customized 2D top-down sprite sheets, walking an
 
 ```mermaid
 flowchart TD
-    subgraph Frontend["Frontend (React 19 + Phaser 3 + Tailwind CSS v4)"]
+    subgraph Frontend["Frontend (React 19 + Phaser 4 + Tailwind CSS v4)"]
         UI["UI Layer: TopBar, AgentPanel, Minimap, SocialMatrix"]
-        Phaser["Phaser 3 Engine (VillageScene, Characters, Waypoints)"]
+        Phaser["Phaser 4 Engine (VillageScene, Characters, Waypoints)"]
         WSClient["Simulation WebSocket Client"]
         UI --> WSClient
         Phaser --> WSClient
@@ -258,18 +258,22 @@ npm run dev
 The project includes an end-to-end automated test suite built with `pytest` and `pytest-asyncio` covering all simulation logic, decisions, memory scoring, vector retrieval, and persistence.
 
 ```bash
+# From the repository root (Windows PowerShell)
+& "backend\venv\Scripts\python.exe" -m pytest backend/tests -v
+
+# Or from inside backend/ with the virtual environment activated
 cd backend
-.\venv\Scripts\activate
-pytest backend/tests -v
+pytest tests -v
 ```
 
-### Test Suite Coverage (40 Automated Tests):
-* **`test_action_executor.py`:** Work action yields (food, coins, wood), rest recovery, and movement energy expenditure.
-* **`test_api_endpoints.py`:** Full REST API verification, agent details, promise retrieval, manual movement commands, and live Ollama agent chat.
+### Test Suite Coverage (51 Automated Tests):
+* **`test_action_executor.py`:** Work action yields (food, coins, wood), rest recovery, movement energy expenditure, and trade coin conservation.
+* **`test_api_endpoints.py`:** Isolated REST API verification, agent details, 404/validation guards, simulation controls/clamping, manual movement commands, save/load, and live Ollama agent chat.
 * **`test_decisions.py`:** Low-energy safety overrides, JSON extraction/sanitization, contextual fallbacks, anti-loop rules, and prompt construction.
 * **`test_memory_chroma.py`:** Importance scoring formula, social interaction multipliers, high-impact keyword scoring, and vector bounds.
-* **`test_promises.py`:** Regex and semantic promise detection in spoken dialogue, deadline calculation, and promise fulfillment.
-* **`test_persistence.py`:** Full simulation state snapshots, save/load state verification, and clean reset to Day 1 Morning defaults.
+* **`test_promises.py`:** Regex and semantic promise detection in spoken dialogue, deadline calculation, fulfillment, and overdue expiration.
+* **`test_persistence.py`:** Full simulation state snapshots (including `current_action`/`action_detail`), corrupt snapshot error handling, and clean reset to Day 1 Morning defaults.
+* **`test_social_and_core.py`:** Conversation delta clamping & fallbacks, zero-delta relationship preservation, memory recency decay, WebSocket dead-connection pruning, day rollover, and readable-location promise matching.
 
 ---
 
@@ -278,7 +282,7 @@ pytest backend/tests -v
 | Control | Action |
 |---|---|
 | **Drag & Pan** | Left-click and drag anywhere on the village map to pan the camera. |
-| **Mouse Wheel Zoom** | Scroll wheel to smoothly zoom between 0.75x and 2.5x. |
+| **Mouse Wheel Zoom** | Scroll wheel to smoothly zoom between 0.9x and 2.5x. |
 | **Inspect Villager** | Click on any character sprite or their top-bar avatar to open their live inspector panel. |
 | **Speak to Agent** | Intervene directly by typing into the "Speak to Agent" prompt in the inspector panel. |
 | **Command Movement** | Select an agent and right-click any village landmark to command them to walk there. |
@@ -298,11 +302,10 @@ AI Society/
 │       ├── simulation_gameplay.jpg   # Live village simulation screenshot
 │       ├── dialogue_speech_bubbles.png# In-game floating speech bubbles
 │       ├── ui_controls.png           # Top bar & controls
-│       ├── architecture.png          # High-level architecture diagram
 │       ├── character_sprites.png     # Villager sprite sheet
 │       └── village_map.png           # 794x630 pixel-art village map
 │
-├── frontend/                     # React 19 + TypeScript + Phaser 3 + Tailwind CSS v4
+├── frontend/                     # React 19 + TypeScript + Phaser 4 + Tailwind CSS v4
 │   ├── public/assets/            # Village map & character sprite assets
 │   └── src/
 │       ├── components/
@@ -313,11 +316,11 @@ AI Society/
 │       │   ├── EventLog.tsx      # Categorized real-time event feed
 │       │   └── VillageGame.tsx   # Phaser container & React bridge
 │       ├── game/
-│       │   ├── Character.ts      # Animated sprite character with speech bubbles
-│       │   ├── MovementSystem.ts # Collision-aware navigation & waypoints
-│       │   ├── VillageLocations.ts # Landmarks, waypoints & obstacle definitions
+│       │   ├── entities/Character.ts # Animated sprite character with speech bubbles
+│       │   ├── systems/MovementSystem.ts # Waypoint navigation & stuck recovery
+│       │   ├── VillageLocations.ts # Landmarks & waypoint definitions
 │       │   └── scenes/           # VillageScene and Boot loader
-│       └── services/             # Axios API client & WebSocket singleton
+│       └── services/             # Native fetch API client & WebSocket singleton
 │
 ├── backend/                      # FastAPI + SQLAlchemy + ChromaDB + Ollama
 │   ├── app/
@@ -328,7 +331,7 @@ AI Society/
 │   │   ├── simulation/           # Scheduler, ActionExecutor, PersistenceManager
 │   │   ├── social/               # ConversationEngine & RelationshipManager
 │   │   └── llm/                  # Async Ollama client & prompt builders
-│   ├── tests/                    # 40 automated pytest tests
+│   ├── tests/                    # 51 automated pytest tests
 │   └── requirements.txt
 │
 ├── run.py                        # Cross-platform unified start script

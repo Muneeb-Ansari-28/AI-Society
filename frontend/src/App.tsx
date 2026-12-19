@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { TopBar } from './components/TopBar';
 import { VillagersBar } from './components/VillagersBar';
 import { VillageGame } from './components/VillageGame';
@@ -10,7 +10,10 @@ import { Minimap } from './components/Minimap';
 import { RelationshipPanel } from './components/RelationshipPanel';
 import type { AgentState, SimulationEvent, VillageLocation, WorldState } from './types/simulation';
 import { EventBus } from './game/EventBus';
+import { api, type HealthResponse } from './services/api';
 import { simulationWs, type WSConnectionStatus } from './services/websocket';
+
+const MAX_EVENT_LOG_ITEMS = 250;
 
 export const App: React.FC = () => {
   const [worldState, setWorldState] = useState<WorldState>({
@@ -23,6 +26,7 @@ export const App: React.FC = () => {
   });
 
   const [wsStatus, setWsStatus] = useState<WSConnectionStatus>(() => simulationWs.getStatus());
+  const [health, setHealth] = useState<HealthResponse | null>(null);
   const [agents, setAgents] = useState<AgentState[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<VillageLocation | null>(null);
@@ -30,12 +34,42 @@ export const App: React.FC = () => {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [isRelationshipOpen, setIsRelationshipOpen] = useState(false);
 
+  const saveNoticeTimerRef = useRef<number | null>(null);
+
+  const showSaveNotice = useCallback((message?: string) => {
+    setSaveNotice(
+      message || 'Simulation state and agent memories saved to persistent SQLite database.'
+    );
+    if (saveNoticeTimerRef.current !== null) {
+      window.clearTimeout(saveNoticeTimerRef.current);
+    }
+    saveNoticeTimerRef.current = window.setTimeout(() => {
+      setSaveNotice(null);
+      saveNoticeTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  const handleSelectAgent = useCallback((agentId: string | null) => {
+    setSelectedAgentId(agentId);
+    EventBus.emit('select-agent', agentId);
+  }, []);
+
   useEffect(() => {
     // 0. Connect backend WebSocket
     simulationWs.connect();
 
+    const refreshHealth = () => {
+      api.checkHealth().then((h) => setHealth(h)).catch(() => setHealth(null));
+    };
+    refreshHealth();
+
     const handleWsStatus = (status: WSConnectionStatus) => {
       setWsStatus(status);
+      if (status === 'connected') {
+        refreshHealth();
+      } else if (status === 'disconnected') {
+        setHealth(null);
+      }
     };
 
     // 1. World state updates from Phaser loop
@@ -57,20 +91,34 @@ export const App: React.FC = () => {
       setSelectedLocation(loc);
     };
 
-    // 4. Events logged
+    // 4. Events logged & hydrated (deduped and capped)
     const handleEventLogged = (ev: SimulationEvent) => {
-      setEvents((prev) => [...prev, ev]);
+      setEvents((prev) => {
+        if (prev.some((existing) => existing.id === ev.id)) return prev;
+        const next = [...prev, ev];
+        return next.length > MAX_EVENT_LOG_ITEMS
+          ? next.slice(next.length - MAX_EVENT_LOG_ITEMS)
+          : next;
+      });
+    };
+
+    const handleEventsHydrated = (hydrated: SimulationEvent[]) => {
+      setEvents((prev) => {
+        const seen = new Set(hydrated.map((e) => e.id));
+        const merged = [...hydrated, ...prev.filter((e) => !seen.has(e.id))];
+        return merged.length > MAX_EVENT_LOG_ITEMS
+          ? merged.slice(merged.length - MAX_EVENT_LOG_ITEMS)
+          : merged;
+      });
     };
 
     // 5. Backend snapshot & reset events
-    const handleSaveReceived = (data: { message?: string; timestamp?: string }) => {
-      setSaveNotice(data.message || 'Simulation snapshot synchronized with database.');
-      setTimeout(() => setSaveNotice(null), 4000);
+    const handleSaveReceived = (data?: { message?: string; timestamp?: string }) => {
+      showSaveNotice(data?.message || 'Simulation snapshot synchronized with database.');
     };
 
     const handleWorldResetReceived = () => {
-      setSaveNotice('World state restored and re-synchronized.');
-      setTimeout(() => setSaveNotice(null), 4000);
+      showSaveNotice('World state restored and re-synchronized.');
     };
 
     EventBus.on('ws-status-changed', handleWsStatus);
@@ -79,7 +127,8 @@ export const App: React.FC = () => {
     EventBus.on('agent-selected', handleAgentSelected);
     EventBus.on('location-selected', handleLocationSelected);
     EventBus.on('event-logged', handleEventLogged);
-    EventBus.on('backend-simulation_saved', handleSaveReceived);
+    EventBus.on('events-hydrated', handleEventsHydrated);
+    EventBus.on('backend-simulation-saved', handleSaveReceived);
     EventBus.on('backend-world-reset', handleWorldResetReceived);
 
     return () => {
@@ -89,18 +138,16 @@ export const App: React.FC = () => {
       EventBus.off('agent-selected', handleAgentSelected);
       EventBus.off('location-selected', handleLocationSelected);
       EventBus.off('event-logged', handleEventLogged);
-      EventBus.off('backend-simulation_saved', handleSaveReceived);
+      EventBus.off('events-hydrated', handleEventsHydrated);
+      EventBus.off('backend-simulation-saved', handleSaveReceived);
       EventBus.off('backend-world-reset', handleWorldResetReceived);
+      if (saveNoticeTimerRef.current !== null) {
+        window.clearTimeout(saveNoticeTimerRef.current);
+        saveNoticeTimerRef.current = null;
+      }
       simulationWs.disconnect();
     };
-  }, []);
-
-  const handleSaveNotice = (message?: string) => {
-    setSaveNotice(message || 'Simulation state and agent memories saved to persistent SQLite database.');
-    setTimeout(() => {
-      setSaveNotice(null);
-    }, 4000);
-  };
+  }, [showSaveNotice]);
 
   const selectedAgent = agents.find((a) => a.id === selectedAgentId) || null;
 
@@ -118,7 +165,9 @@ export const App: React.FC = () => {
       <TopBar
         worldState={worldState}
         wsStatus={wsStatus}
-        onSaveNotice={handleSaveNotice}
+        health={health}
+        agentCount={agents.length || 5}
+        onSaveNotice={showSaveNotice}
         onOpenSocial={() => setIsRelationshipOpen(true)}
       />
 
@@ -126,11 +175,7 @@ export const App: React.FC = () => {
       <VillagersBar
         agents={agents}
         selectedAgentId={selectedAgentId}
-        onSelectAgent={(id) => {
-          setSelectedAgentId(id);
-          const found = agents.find((a) => a.id === id) || null;
-          EventBus.emit('select-agent', found);
-        }}
+        onSelectAgent={handleSelectAgent}
       />
 
       {/* Main Simulation Viewport + Inspector */}
@@ -144,11 +189,7 @@ export const App: React.FC = () => {
             <Minimap
               agents={agents}
               selectedAgentId={selectedAgentId}
-              onSelectAgent={(id) => {
-                setSelectedAgentId(id);
-                const found = agents.find((a) => a.id === id) || null;
-                EventBus.emit('select-agent', found);
-              }}
+              onSelectAgent={handleSelectAgent}
             />
           </div>
 
@@ -162,11 +203,9 @@ export const App: React.FC = () => {
 
         {/* Right: Selected Agent Inspector Panel */}
         <AgentPanel
+          key={selectedAgent?.id ?? 'none'}
           agent={selectedAgent}
-          onClose={() => {
-            setSelectedAgentId(null);
-            EventBus.emit('select-agent', null);
-          }}
+          onClose={() => handleSelectAgent(null)}
         />
       </div>
 
@@ -182,9 +221,7 @@ export const App: React.FC = () => {
         isOpen={isRelationshipOpen}
         onClose={() => setIsRelationshipOpen(false)}
         onSelectAgent={(id) => {
-          setSelectedAgentId(id);
-          const found = agents.find((a) => a.id === id) || null;
-          EventBus.emit('select-agent', found);
+          handleSelectAgent(id);
           setIsRelationshipOpen(false);
         }}
       />

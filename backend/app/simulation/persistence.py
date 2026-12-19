@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 
-from ..database.models import AgentModel, AgentStateModel, RelationshipModel, WorldStateModel, PromiseModel, EventModel
+from ..database.models import AgentStateModel, EventModel, MemoryModel, RelationshipModel, WorldStateModel, PromiseModel
 from ..agents.personalities import AGENT_PROFILES
 from ..database.repository import Repository, DEFAULT_RELATIONSHIPS
+from ..memory.chroma_service import chroma_service
 
 logger = logging.getLogger("tiny_society.persistence")
 
@@ -98,11 +99,11 @@ class PersistenceManager:
         logger.info(f"Simulation saved to {path}")
         return {
             "status": "success",
+            "message": f"Saved simulation '{save_name}' (Day {world['day']}, {time_str}).",
             "save_name": save_name,
             "saved_at": snapshot["saved_at"],
             "world": world,
             "agent_count": len(agents),
-            "agents_count": len(agents),
         }
 
     @staticmethod
@@ -114,8 +115,15 @@ class PersistenceManager:
         if not os.path.exists(path):
             return {"status": "error", "message": f"Save file '{save_name}' not found."}
 
-        with open(path, "r", encoding="utf-8") as f:
-            snapshot = json.load(f)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                snapshot = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            logger.error("Failed to read save file '%s': %s", path, e)
+            return {"status": "error", "message": f"Save file '{save_name}' is corrupted or unreadable."}
+
+        if not isinstance(snapshot, dict):
+            return {"status": "error", "message": f"Save file '{save_name}' has invalid format."}
 
         # 1. Restore World State
         w_data = snapshot.get("world_state", {})
@@ -140,8 +148,8 @@ class PersistenceManager:
             state.energy = a.get("energy", 100)
             state.happiness = a.get("happiness", 75)
             state.location = a.get("location", "town_square")
-            state.current_action = a.get("currentAction", "idle")
-            state.action_detail = a.get("actionDetail", "Resting")
+            state.current_action = a.get("current_action", a.get("currentAction", "idle"))
+            state.action_detail = a.get("action_detail", a.get("actionDetail", "Resting"))
             state.inventory_json = json.dumps(a.get("inventory", {}))
 
         # 3. Restore Relationships
@@ -187,6 +195,7 @@ class PersistenceManager:
         logger.info(f"Simulation restored from {path}")
         return {
             "status": "success",
+            "message": f"Loaded simulation '{save_name}' (Day {world.day}, {time_str}).",
             "save_name": save_name,
             "restored_at": datetime.now(timezone.utc).isoformat(),
             "world": Repository.get_world_state(db),
@@ -228,10 +237,13 @@ class PersistenceManager:
             db.add(RelationshipModel(source_id=s_id, target_id=t_id, trust=trust, friendship=friendship, last_interaction=note))
             db.add(RelationshipModel(source_id=t_id, target_id=s_id, trust=trust, friendship=friendship, last_interaction=note))
 
-        # 4. Clear active promises
+        # 4. Clear active promises, memories, events, and ChromaDB vectors
         db.query(PromiseModel).delete()
+        db.query(MemoryModel).delete()
+        db.query(EventModel).delete()
 
         db.commit()
+        chroma_service.clear_all()
 
         # Log reset event
         Repository.add_event(

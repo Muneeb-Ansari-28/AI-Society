@@ -81,3 +81,22 @@ def test_leo_work_yields_wood(db_session):
     ActionExecutor.execute(db_session, "leo", decision)
     updated = Repository.get_agent(db_session, "leo")
     assert updated["inventory"].get("wood", 0) == initial_wood + 1
+
+def test_trade_does_not_mint_coins_when_partner_broke(db_session):
+    """Trading does not mint coins out of thin air if the partner has 0 coins."""
+    Repository.update_agent_state(db_session, "noah", inventory_updates={"coins": -1000})
+    initial_alex = Repository.get_agent(db_session, "alex")
+    initial_coins = initial_alex["inventory"].get("coins", 0)
+    initial_food = initial_alex["inventory"].get("food", 0)
+
+    decision = {
+        "action": "trade",
+        "location": "noah_shop",
+        "target": "noah",
+        "reason": "Sell wheat",
+    }
+    res = ActionExecutor.execute(db_session, "alex", decision)
+    assert res["status"] == "success"
+    updated_alex = Repository.get_agent(db_session, "alex")
+    assert updated_alex["inventory"].get("coins", 0) == initial_coins
+    assert updated_alex["inventory"].get("food", 0) == initial_food

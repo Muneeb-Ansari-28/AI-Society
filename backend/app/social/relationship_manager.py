@@ -1,4 +1,4 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
 from ..database.repository import Repository
 
@@ -27,26 +27,26 @@ class RelationshipManager:
         target_id: str,
         interaction_type: str,
         topic: str = "",
-        custom_trust_delta: int = 0,
-        custom_friendship_delta: int = 0
+        custom_trust_delta: Optional[int] = None,
+        custom_friendship_delta: Optional[int] = None
     ) -> Dict[str, Any]:
         """Calculates and applies relationship changes based on social events"""
         if interaction_type == "talk":
-            trust_delta = custom_trust_delta if custom_trust_delta != 0 else 2
-            friendship_delta = custom_friendship_delta if custom_friendship_delta != 0 else 3
+            trust_delta = custom_trust_delta if custom_trust_delta is not None else 2
+            friendship_delta = custom_friendship_delta if custom_friendship_delta is not None else 3
             interaction_note = f"Had a pleasant conversation about {topic or 'daily village life'}"
         elif interaction_type == "trade":
-            trust_delta = custom_trust_delta if custom_trust_delta != 0 else 4
-            friendship_delta = custom_friendship_delta if custom_friendship_delta != 0 else 3
-            interaction_note = f"Conducted a fair trade at the village"
+            trust_delta = custom_trust_delta if custom_trust_delta is not None else 4
+            friendship_delta = custom_friendship_delta if custom_friendship_delta is not None else 3
+            interaction_note = "Conducted a fair trade at the village"
         elif interaction_type == "help":
-            trust_delta = custom_trust_delta if custom_trust_delta != 0 else 5
-            friendship_delta = custom_friendship_delta if custom_friendship_delta != 0 else 6
-            interaction_note = f"Provided generous assistance and community support"
+            trust_delta = custom_trust_delta if custom_trust_delta is not None else 5
+            friendship_delta = custom_friendship_delta if custom_friendship_delta is not None else 6
+            interaction_note = "Provided generous assistance and community support"
         else:
-            trust_delta = 1
-            friendship_delta = 1
-            interaction_note = f"Met briefly in passing"
+            trust_delta = custom_trust_delta if custom_trust_delta is not None else 1
+            friendship_delta = custom_friendship_delta if custom_friendship_delta is not None else 1
+            interaction_note = "Met briefly in passing"
 
         Repository.update_relationship(
             db=db,

@@ -126,24 +126,3 @@ export const ROAD_WAYPOINTS: Record<string, { x: number; y: number; neighbors: s
   campsite: { x: 670, y: 405, neighbors: ['wp_east_fork', 'wp_lake_path'] },
   old_shed: { x: 135, y: 355, neighbors: ['wp_west_road'] },
 };
-
-// Collision obstacle bounding rectangles [x1, y1, x2, y2]
-export const VILLAGE_OBSTACLES = [
-  { name: 'Fountain', x: 375, y: 325, w: 40, h: 40 },
-  { name: 'Mia Bakery Building', x: 160, y: 135, w: 155, h: 135 },
-  { name: 'Alex Barn', x: 125, y: 365, w: 165, h: 150 },
-  { name: 'Cow Pasture North Fence', x: 0, y: 450, w: 125, h: 25 },
-  { name: 'Cow Pasture East Fence', x: 265, y: 535, w: 15, h: 95 },
-  { name: 'Emma Thatched Cottage', x: 430, y: 25, w: 95, h: 130 },
-  { name: 'Noah Shop Building', x: 490, y: 210, w: 90, h: 80 },
-  { name: 'Wheat Field North Fence', x: 590, y: 115, w: 155, h: 20 },
-  { name: 'Wheat Field West Fence', x: 590, y: 135, w: 15, h: 170 },
-  { name: 'Wheat Field East Fence', x: 730, y: 135, w: 15, h: 170 },
-  { name: 'Wheat Field South Fence Left', x: 590, y: 290, w: 45, h: 15 },
-  { name: 'Wheat Field South Fence Right', x: 675, y: 290, w: 70, h: 15 },
-  { name: 'Leo Workshop Building', x: 455, y: 330, w: 90, h: 115 },
-  { name: 'Old Shed Building', x: 25, y: 245, w: 95, h: 135 },
-  { name: 'Traveler Tent', x: 645, y: 320, w: 60, h: 75 },
-  { name: 'South River Channel', x: 315, y: 575, w: 165, h: 55 },
-  { name: 'East Lake Water', x: 490, y: 485, w: 304, h: 145 },
-];

@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from ..database.session import get_db
 from ..database.repository import Repository
@@ -9,10 +10,42 @@ from ..simulation.action_executor import ActionExecutor
 from ..social.relationship_manager import RelationshipManager
 from ..social.conversation import ConversationEngine
 from ..memory.memory_manager import memory_manager
-from ..memory.promise_tracker import promise_tracker
 from ..api.websocket import manager
 
 router = APIRouter(prefix="/api/agents", tags=["Agents"])
+
+
+class MemorySearchRequest(BaseModel):
+    query: str = ""
+    limit: int = Field(default=4, ge=1, le=50)
+    min_importance: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class AddMemoryRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    event_type: str = "observation"
+    related_agent: Optional[str] = None
+    location: str = ""
+    day: int = Field(default=1, ge=1)
+    is_promise: bool = False
+
+
+class CreatePromiseRequest(BaseModel):
+    target_id: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1, max_length=1000)
+    day_made: int = Field(default=1, ge=1)
+    deadline_day: Optional[int] = Field(default=None, ge=1)
+
+
+class MoveRequest(BaseModel):
+    location: str = Field(..., min_length=1)
+
+
+def _require_agent(db: Session, agent_id: str) -> Dict[str, Any]:
+    agent = Repository.get_agent(db, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
 
 @router.get("", response_model=List[Dict[str, Any]])
 def list_agents(db: Session = Depends(get_db)):
@@ -26,62 +59,59 @@ def get_agent(agent_id: str, db: Session = Depends(get_db)):
     return agent
 
 @router.get("/{agent_id}/memories")
-def get_agent_memories(agent_id: str, limit: int = 15, db: Session = Depends(get_db)):
+def get_agent_memories(
+    agent_id: str,
+    limit: int = Query(default=15, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
     """Returns detailed agent memories (short-term & long-term) with importance scores"""
+    _require_agent(db, agent_id)
     return Repository.get_agent_memory_details(db, agent_id, limit=limit)
 
 @router.post("/{agent_id}/memories/search")
-def search_agent_memories(agent_id: str, payload: Dict[str, Any], db: Session = Depends(get_db)):
+def search_agent_memories(agent_id: str, payload: MemorySearchRequest, db: Session = Depends(get_db)):
     """Semantic vector search across an agent's ChromaDB memory"""
-    query = payload.get("query", "")
-    n_results = int(payload.get("limit", 4))
-    min_importance = float(payload.get("min_importance", 0.0))
+    _require_agent(db, agent_id)
     return memory_manager.search_relevant_memories(
         db=db,
         agent_id=agent_id,
-        query=query,
-        n_results=n_results,
-        min_importance=min_importance,
+        query=payload.query,
+        n_results=payload.limit,
+        min_importance=payload.min_importance,
     )
 
 @router.post("/{agent_id}/memories")
-def add_agent_memory(agent_id: str, payload: Dict[str, Any], db: Session = Depends(get_db)):
+def add_agent_memory(agent_id: str, payload: AddMemoryRequest, db: Session = Depends(get_db)):
     """Manually add an experience or observation to an agent's memory"""
-    text = payload.get("text", "")
-    if not text.strip():
+    _require_agent(db, agent_id)
+    if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty")
-    event_type = payload.get("event_type", "observation")
-    related_agent = payload.get("related_agent")
-    location = payload.get("location", "")
-    day = int(payload.get("day", 1))
-    is_promise = bool(payload.get("is_promise", False))
 
     return memory_manager.add_memory(
         db=db,
         agent_id=agent_id,
-        text=text,
-        event_type=event_type,
-        related_agent=related_agent,
-        location=location,
-        day=day,
-        is_promise=is_promise,
+        text=payload.text.strip(),
+        event_type=payload.event_type,
+        related_agent=payload.related_agent,
+        location=payload.location,
+        day=payload.day,
+        is_promise=payload.is_promise,
     )
 
 @router.get("/{agent_id}/promises")
 def get_agent_promises(agent_id: str, db: Session = Depends(get_db)):
     """Returns all active, fulfilled, or pending promises involving this villager"""
+    _require_agent(db, agent_id)
     return Repository.get_all_promises_for_agent(db, agent_id)
 
 @router.post("/{agent_id}/promises")
-def create_agent_promise(agent_id: str, payload: Dict[str, Any], db: Session = Depends(get_db)):
+def create_agent_promise(agent_id: str, payload: CreatePromiseRequest, db: Session = Depends(get_db)):
     """Creates a new promise / commitment for an agent"""
-    target_id = payload.get("target_id")
-    content = payload.get("content", "")
-    if not target_id or not content:
+    _require_agent(db, agent_id)
+    if not payload.content.strip():
         raise HTTPException(status_code=400, detail="target_id and content required")
-    day_made = int(payload.get("day_made", 1))
-    deadline_day = int(payload.get("deadline_day", day_made + 1))
-    p = Repository.create_promise(db, agent_id, target_id, content, day_made, deadline_day)
+    deadline_day = payload.deadline_day if payload.deadline_day is not None else payload.day_made + 1
+    p = Repository.create_promise(db, agent_id, payload.target_id, payload.content.strip(), payload.day_made, deadline_day)
     return {
         "id": p.id,
         "agent_id": p.agent_id,
@@ -108,14 +138,12 @@ def get_agent_relationships(agent_id: str, db: Session = Depends(get_db)):
     return Repository.get_agent_relationships(db, agent_id)
 
 @router.post("/{agent_id}/move")
-async def command_agent_move(agent_id: str, payload: Dict[str, Any], db: Session = Depends(get_db)):
+async def command_agent_move(agent_id: str, payload: MoveRequest, db: Session = Depends(get_db)):
     """Commands an agent to move to a specific village location"""
-    agent = Repository.get_agent(db, agent_id)
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    location = payload.get("location")
+    _require_agent(db, agent_id)
+    location = payload.location
     from ..llm.prompts import VALID_LOCATIONS
-    if not location or location not in VALID_LOCATIONS:
+    if location not in VALID_LOCATIONS:
         raise HTTPException(status_code=400, detail="Invalid location specified")
 
     decision = {
@@ -175,7 +203,7 @@ async def trigger_agent_decision(agent_id: str, db: Session = Depends(get_db)):
         if a["id"] != agent_id and a["location"] == agent["location"]
     ]
     rel_text = RelationshipManager.get_relationship_prompt_text(db, agent_id, nearby_ids)
-    mem_context = memory_manager.build_agent_context(
+    mem_context = await memory_manager.build_agent_context_async(
         db=db,
         agent_id=agent_id,
         situation=f"At {agent['location']} with energy {agent['energy']}",

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { AgentState } from '../types/simulation';
 import { AGENT_PERSONALITIES } from '../game/personalities';
 import { api } from '../services/api';
@@ -19,6 +19,15 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
 }) => {
   const [selectedPair, setSelectedPair] = useState<[string, string]>(['alex', 'mia']);
   const [isConversing, setIsConversing] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -48,8 +57,14 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
   const profileB = AGENT_PERSONALITIES[selectedPair[1]];
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-5 py-3.5 bg-gray-950/80 border-b border-gray-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -62,8 +77,10 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
             </span>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+            aria-label="Close relationship panel"
           >
             <X size={16} />
           </button>
@@ -76,7 +93,7 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
               <span className="font-semibold uppercase tracking-wider text-[11px]">
                 Village Affinity Grid (Click any cell)
               </span>
-              <span className="text-[10px] text-gray-500">Color = Friendship · Number = Trust</span>
+              <span className="text-[10px] text-gray-500">Color &amp; Number = Friendship %</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -144,12 +161,13 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
           {/* Detailed Mutual Inspector for Selected Pair */}
           <div className="bg-gray-950/70 p-4 rounded-xl border border-gray-800 space-y-4">
             <div className="flex items-center justify-between border-b border-gray-800/80 pb-3">
-              <div
+              <button
+                type="button"
                 onClick={() => {
                   onSelectAgent(selectedPair[0]);
                   onClose();
                 }}
-                className="flex items-center gap-3 cursor-pointer hover:opacity-85 transition-opacity"
+                className="flex items-center gap-3 cursor-pointer hover:opacity-85 transition-opacity text-left"
                 title={`Click to inspect ${profileA.name}`}
               >
                 <span className="text-2xl">{profileA.avatar}</span>
@@ -160,7 +178,7 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
                   </h4>
                   <span className="text-[10px] text-gray-400 font-mono">{profileA.occupation}</span>
                 </div>
-              </div>
+              </button>
 
               <div className="flex items-center gap-2">
                 <button
@@ -182,7 +200,8 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
                 </button>
               </div>
 
-              <div
+              <button
+                type="button"
                 onClick={() => {
                   onSelectAgent(selectedPair[1]);
                   onClose();
@@ -198,7 +217,7 @@ export const RelationshipPanel: React.FC<RelationshipPanelProps> = ({
                   <span className="text-[10px] text-gray-400 font-mono">{profileB.occupation}</span>
                 </div>
                 <span className="text-2xl">{profileB.avatar}</span>
-              </div>
+              </button>
             </div>
 
             {/* Directional Bars: A -> B and B -> A */}

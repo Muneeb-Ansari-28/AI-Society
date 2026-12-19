@@ -29,14 +29,14 @@ export const EventLog: React.FC<EventLogProps> = ({ events, onClear }) => {
       return events.filter((e) => e.type === 'talk' || e.type === 'conversation');
     }
     if (activeFilter === 'work') {
-      return events.filter((e) => e.type === 'work' || e.type === 'craft');
+      return events.filter((e) => e.type === 'work' || e.type === 'craft' || e.type === 'trade' || e.type === 'rest');
     }
     if (activeFilter === 'move') {
       return events.filter((e) => e.type === 'move');
     }
     if (activeFilter === 'social') {
       return events.filter(
-        (e) => e.type === 'help' || e.type === 'social' || e.type === 'promise'
+        (e) => e.type === 'help' || e.type === 'social' || e.type === 'promise' || e.type === 'trade'
       );
     }
     return events;
@@ -56,6 +56,7 @@ export const EventLog: React.FC<EventLogProps> = ({ events, onClear }) => {
     switch (type) {
       case 'work':
       case 'craft':
+      case 'trade':
         return <Briefcase size={12} className="text-amber-400" />;
       case 'conversation':
       case 'talk':
@@ -130,9 +131,11 @@ export const EventLog: React.FC<EventLogProps> = ({ events, onClear }) => {
           </button>
 
           <button
+            type="button"
             onClick={handleClear}
             className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-gray-800 transition-colors"
             title="Clear event history"
+            aria-label="Clear event history"
           >
             <Trash2 size={12} />
           </button>
@@ -154,7 +157,7 @@ export const EventLog: React.FC<EventLogProps> = ({ events, onClear }) => {
           filteredEvents.map((ev) => (
             <div
               key={ev.id}
-              className="flex items-start gap-2 py-0.5 px-2 rounded hover:bg-gray-850/60 transition-colors"
+              className="flex items-start gap-2 py-0.5 px-2 rounded hover:bg-gray-800/60 transition-colors"
             >
               <span className="text-gray-500 text-[11px] whitespace-nowrap mt-0.5">
                 {ev.time}

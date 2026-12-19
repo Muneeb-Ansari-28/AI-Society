@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { VillageLocation } from '../types/simulation';
 import { MapPin, X, Navigation } from 'lucide-react';
 import { EventBus } from '../game/EventBus';
@@ -14,6 +14,15 @@ export const LocationModal: React.FC<LocationModalProps> = ({
   selectedAgentId,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!location) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [location, onClose]);
+
   if (!location) return null;
 
   const handleSendVillager = () => {
@@ -41,8 +50,10 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           </div>
         </div>
         <button
+          type="button"
           onClick={onClose}
           className="text-gray-400 hover:text-white p-1 rounded-md transition-colors"
+          aria-label="Close location details"
         >
           <X size={14} />
         </button>

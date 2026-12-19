@@ -21,7 +21,9 @@ def test_save_state_creates_snapshot(db_session):
     """Saving simulation creates a comprehensive JSON file with world, agents, and relationships."""
     res = PersistenceManager.save_state(db_session, save_name=TEST_SAVE_NAME)
     assert res["status"] == "success"
-    assert res["agents_count"] == 5
+    assert res["agent_count"] == 5
+    assert "agents_count" not in res
+    assert "message" in res
 
     info = PersistenceManager.get_save_info(TEST_SAVE_NAME)
     assert info["exists"] is True
@@ -29,11 +31,13 @@ def test_save_state_creates_snapshot(db_session):
     assert info["agents_count"] == 5
 
 def test_load_state_restores_snapshot(db_session):
-    """Loading a snapshot restores previous world and agent attributes."""
+    """Loading a snapshot restores previous world and agent attributes including current_action/action_detail."""
     # 1. Modify agent state directly
     state = db_session.query(AgentStateModel).filter_by(agent_id="alex").first()
     state.energy = 88
     state.happiness = 99
+    state.current_action = "work"
+    state.action_detail = "Harvesting golden wheat"
     db_session.commit()
 
     PersistenceManager.save_state(db_session, save_name=TEST_SAVE_NAME)
@@ -41,6 +45,8 @@ def test_load_state_restores_snapshot(db_session):
     # 2. Modify again
     state.energy = 10
     state.happiness = 15
+    state.current_action = "rest"
+    state.action_detail = "Sleeping"
     db_session.commit()
 
     alex_drained = Repository.get_agent(db_session, "alex")
@@ -49,10 +55,21 @@ def test_load_state_restores_snapshot(db_session):
     # 3. Load snapshot
     load_res = PersistenceManager.load_state(db_session, save_name=TEST_SAVE_NAME)
     assert load_res["status"] == "success"
+    assert "message" in load_res
 
     alex_restored = Repository.get_agent(db_session, "alex")
     assert alex_restored["energy"] == 88
     assert alex_restored["happiness"] == 99
+    assert alex_restored["current_action"] == "work"
+    assert alex_restored["action_detail"] == "Harvesting golden wheat"
+
+def test_load_corrupt_snapshot_returns_error(db_session):
+    """Corrupt JSON snapshot returns a clean error instead of crashing."""
+    path = PersistenceManager.get_save_path(TEST_SAVE_NAME)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("{corrupt json")
+    res = PersistenceManager.load_state(db_session, save_name=TEST_SAVE_NAME)
+    assert res["status"] == "error"
 
 def test_reset_world_resets_defaults(db_session):
     """World reset restores Day 1 Morning state and all 5 initial agents."""

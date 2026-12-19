@@ -72,3 +72,30 @@ def test_fulfill_promise(db_session):
     Repository.update_promise_status(db_session, promise.id, "fulfilled")
     active = Repository.get_active_promises(db_session, agent_id="alex")
     assert not any(p["id"] == promise.id for p in active)
+
+def test_expire_overdue_promises(db_session):
+    """Overdue active promises are marked expired when current_day exceeds deadline_day."""
+    overdue = Repository.create_promise(
+        db=db_session,
+        agent_id="alex",
+        target_agent_id="mia",
+        content="Deliver wheat",
+        day_made=1,
+        deadline_day=2,
+    )
+    upcoming = Repository.create_promise(
+        db=db_session,
+        agent_id="leo",
+        target_agent_id="noah",
+        content="Craft sign",
+        day_made=2,
+        deadline_day=4,
+    )
+
+    expired = PromiseTracker.expire_overdue_promises(db_session, current_day=3)
+    assert len(expired) == 1
+    assert expired[0]["id"] == overdue.id
+    assert expired[0]["status"] == "expired"
+
+    active = Repository.get_active_promises(db_session)
+    assert [p["id"] for p in active] == [upcoming.id]

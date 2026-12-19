@@ -1,5 +1,6 @@
 import json
 from typing import List, Dict, Any, Optional
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from .models import AgentModel, AgentStateModel, EventModel, MemoryModel, PromiseModel, RelationshipModel, WorldStateModel
 from ..agents.personalities import AGENT_PROFILES
@@ -183,11 +184,70 @@ class Repository:
     @staticmethod
     def get_all_agents(db: Session) -> List[Dict[str, Any]]:
         agents = db.query(AgentModel).all()
+        if not agents:
+            return []
+
+        states_by_id = {
+            s.agent_id: s for s in db.query(AgentStateModel).all()
+        }
+
+        rels_by_source: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        for r in db.query(RelationshipModel).all():
+            target_profile = AGENT_PROFILES.get(r.target_id, {})
+            rels_by_source.setdefault(r.source_id, {})[r.target_id] = {
+                "name": target_profile.get("name", r.target_id.capitalize()),
+                "occupation": target_profile.get("occupation", ""),
+                "trust": r.trust,
+                "friendship": r.friendship,
+                "last_interaction": r.last_interaction,
+            }
+
+        # Fetch top 5 recent memories per agent using a SQL window function
+        ranked_subq = (
+            db.query(
+                MemoryModel.agent_id.label("agent_id"),
+                MemoryModel.text.label("text"),
+                MemoryModel.id.label("id"),
+                func.row_number()
+                .over(partition_by=MemoryModel.agent_id, order_by=MemoryModel.id.desc())
+                .label("rn"),
+            )
+            .subquery()
+        )
+        recent_rows = (
+            db.query(ranked_subq.c.agent_id, ranked_subq.c.text)
+            .filter(ranked_subq.c.rn <= 5)
+            .order_by(ranked_subq.c.id.desc())
+            .all()
+        )
+        memories_by_agent: Dict[str, List[str]] = {}
+        for agent_id, text in recent_rows:
+            memories_by_agent.setdefault(agent_id, []).append(text)
+
         results = []
-        for a in agents:
-            data = Repository.get_agent(db, a.id)
-            if data:
-                results.append(data)
+        for agent in agents:
+            state = states_by_id.get(agent.id)
+            if not state:
+                continue
+            results.append({
+                "id": agent.id,
+                "name": agent.name,
+                "occupation": agent.occupation,
+                "color": agent.color,
+                "personality": agent.personality,
+                "goals": agent.goals,
+                "conflict": agent.conflict,
+                "home_location": agent.home_location,
+                "work_location": agent.work_location,
+                "energy": state.energy,
+                "happiness": state.happiness,
+                "location": state.location,
+                "current_action": state.current_action,
+                "action_detail": state.action_detail,
+                "inventory": state.get_inventory(),
+                "relationships": rels_by_source.get(agent.id, {}),
+                "recent_memories": memories_by_agent.get(agent.id, []),
+            })
         return results
 
     @staticmethod
@@ -224,7 +284,7 @@ class Repository:
         db.commit()
 
     @staticmethod
-    def add_event(db: Session, agent_id: str, agent_name: str, event_type: str, description: str, location: str, timestamp: str):
+    def add_event(db: Session, agent_id: str, agent_name: str, event_type: str, description: str, location: str, timestamp: str) -> EventModel:
         event = EventModel(
             agent_id=agent_id,
             agent_name=agent_name,
@@ -235,6 +295,8 @@ class Repository:
         )
         db.add(event)
         db.commit()
+        db.refresh(event)
+        return event
 
     @staticmethod
     def get_recent_events(db: Session, limit: int = 30) -> List[Dict[str, Any]]:
@@ -388,11 +450,36 @@ class Repository:
         }
 
     @staticmethod
+    def update_world_state(
+        db: Session,
+        is_running: Optional[bool] = None,
+        speed: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        world = db.query(WorldStateModel).filter(WorldStateModel.id == 1).first()
+        if not world:
+            world = WorldStateModel(id=1, day=1, time_minutes=510, is_running=True, speed=1.0, weather="Sunny")
+            db.add(world)
+        if is_running is not None:
+            world.is_running = is_running
+        if speed is not None:
+            world.speed = speed
+        db.commit()
+        return {
+            "day": world.day,
+            "time_minutes": world.time_minutes,
+            "is_running": world.is_running,
+            "speed": world.speed,
+            "weather": world.weather,
+        }
+
+    @staticmethod
     def update_world_time(db: Session, delta_minutes: int):
         world = db.query(WorldStateModel).filter(WorldStateModel.id == 1).first()
         if world and world.is_running:
-            world.time_minutes += int(delta_minutes * world.speed)
+            step = max(1, int(round(delta_minutes * world.speed)))
+            world.time_minutes += step
             if world.time_minutes >= 24 * 60:
-                world.time_minutes = 0
-                world.day += 1
+                days_passed, remainder = divmod(world.time_minutes, 24 * 60)
+                world.time_minutes = remainder
+                world.day += days_passed
             db.commit()

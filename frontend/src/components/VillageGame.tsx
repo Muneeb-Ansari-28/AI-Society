@@ -2,11 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { createGameConfig } from '../game/config';
 
-interface VillageGameProps {
-  onGameReady?: (game: Phaser.Game) => void;
-}
-
-export const VillageGame: React.FC<VillageGameProps> = ({ onGameReady }) => {
+export const VillageGame: React.FC = () => {
   const gameContainerRef = useRef<HTMLDivElement>(null);
   const gameInstanceRef = useRef<Phaser.Game | null>(null);
 
@@ -18,17 +14,13 @@ export const VillageGame: React.FC<VillageGameProps> = ({ onGameReady }) => {
     const game = new Phaser.Game(config);
     gameInstanceRef.current = game;
 
-    if (onGameReady) {
-      onGameReady(game);
-    }
-
     return () => {
       if (gameInstanceRef.current) {
         gameInstanceRef.current.destroy(true);
         gameInstanceRef.current = null;
       }
     };
-  }, [onGameReady]);
+  }, []);
 
   return (
     <div className="relative w-full h-full flex items-center justify-center bg-gray-950 overflow-hidden rounded-xl border border-gray-800 shadow-2xl">
@@ -37,7 +29,7 @@ export const VillageGame: React.FC<VillageGameProps> = ({ onGameReady }) => {
         ref={gameContainerRef}
         className="w-full h-full flex items-center justify-center"
       />
-      <div className="absolute bottom-3 left-3 bg-gray-900/80 backdrop-blur px-3 py-1.5 rounded-lg border border-gray-700/60 text-xs text-gray-300 pointer-events-none flex items-center gap-2">
+      <div className="absolute top-3 right-3 bg-gray-900/80 backdrop-blur px-3 py-1.5 rounded-lg border border-gray-700/60 text-xs text-gray-300 pointer-events-none flex items-center gap-2">
         <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span>Drag to pan · Scroll to zoom · Click villager or landmark</span>
       </div>

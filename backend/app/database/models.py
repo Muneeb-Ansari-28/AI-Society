@@ -1,9 +1,13 @@
 import json
-from datetime import datetime
-from sqlalchemy import Column, String, Integer, Float, Boolean, Text, DateTime, ForeignKey
+from datetime import datetime, timezone
+from sqlalchemy import Column, String, Integer, Float, Boolean, Text, DateTime
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 class AgentModel(Base):
     __tablename__ = "agents"
@@ -28,7 +32,7 @@ class AgentStateModel(Base):
     current_action = Column(String(50), default="idle")
     action_detail = Column(Text, default="Observing surroundings")
     inventory_json = Column(Text, default="{}")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now)
 
     def get_inventory(self) -> dict:
         try:
@@ -72,7 +76,7 @@ class MemoryModel(Base):
     location = Column(String(100), default="")
     day = Column(Integer, default=1)
     is_promise = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=_utc_now)
 
 class PromiseModel(Base):
     __tablename__ = "promises"
@@ -84,7 +88,7 @@ class PromiseModel(Base):
     day_made = Column(Integer, default=1)
     deadline_day = Column(Integer, default=2)
     status = Column(String(20), default="active") # active, fulfilled, expired
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=_utc_now)
 
 class WorldStateModel(Base):
     __tablename__ = "world_state"

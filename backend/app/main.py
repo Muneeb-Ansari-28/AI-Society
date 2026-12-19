@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import OLLAMA_MODEL
 from .database.session import init_db, SessionLocal
@@ -12,6 +12,7 @@ from .api.agents import router as agents_router
 from .api.simulation import router as simulation_router
 from .agents.personalities import AGENT_PROFILES
 from .llm.ollama_client import ollama_client
+from .memory.embedding_service import embedding_service
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,7 +29,9 @@ async def lifespan(app: FastAPI):
     yield
 
     # Clean shutdown
-    scheduler.pause()
+    await scheduler.stop()
+    await ollama_client.aclose()
+    embedding_service.close()
 
 app = FastAPI(title="Tiny Society API", version="2.0.0", lifespan=lifespan)
 
@@ -44,7 +47,7 @@ app.include_router(agents_router)
 app.include_router(simulation_router)
 
 class InteractRequest(BaseModel):
-    message: str
+    message: str = Field(..., min_length=1, max_length=2000)
 
 class InteractResponse(BaseModel):
     agent_id: str
@@ -100,5 +103,7 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             # Keep connection alive & handle incoming client messages
             await websocket.receive_text()
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
         manager.disconnect(websocket)

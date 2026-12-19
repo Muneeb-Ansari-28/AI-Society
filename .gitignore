@@ -4,7 +4,10 @@ node_modules/
 venv/
 .venv/
 **/venv/
+__pycache__/
 **/__pycache__/
+.pytest_cache/
+**/.pytest_cache/
 *.pyc
 
 # Builds
@@ -40,6 +43,7 @@ npm-debug.log*
 Thumbs.db
 
 # Non-essential / debug / internal docs
+Assets/
 scratch_sprites/
 diorama/
 Implementation/

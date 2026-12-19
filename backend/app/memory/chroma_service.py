@@ -1,7 +1,9 @@
+import logging
 import os
 from typing import List, Dict, Any, Optional
 import chromadb
-from chromadb.config import Settings
+
+logger = logging.getLogger("tiny_society.chroma")
 
 CHROMA_PERSIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "chroma_db"))
 
@@ -51,7 +53,7 @@ class ChromaService:
             )
             return True
         except Exception as e:
-            print(f"[ChromaService] Failed to upsert vector for memory {memory_id}: {e}")
+            logger.warning("Failed to upsert vector for memory %s: %s", memory_id, e)
             return False
 
     def query_memories(
@@ -68,7 +70,7 @@ class ChromaService:
             return []
 
         try:
-            where_filter = {"agent_id": agent_id}
+            where_filter: Dict[str, Any] = {"agent_id": agent_id}
             if min_importance > 0.0:
                 where_filter = {
                     "$and": [
@@ -77,10 +79,15 @@ class ChromaService:
                     ]
                 }
 
-            # Query Chroma
+            matching = self.collection.get(where=where_filter, include=[])
+            matching_count = len(matching.get("ids", [])) if matching else 0
+            if matching_count == 0:
+                return []
+
+            # Query Chroma clamped to the number of matching vectors for this agent/filter
             results = self.collection.query(
                 query_embeddings=[query_embedding],
-                n_results=min(n_results, max(1, self.collection.count())),
+                n_results=min(n_results, matching_count),
                 where=where_filter,
                 include=["documents", "metadatas", "distances"],
             )
@@ -111,14 +118,18 @@ class ChromaService:
 
             return hits
         except Exception as e:
-            print(f"[ChromaService] Query failed for agent {agent_id}: {e}")
+            logger.warning("Query failed for agent %s: %s", agent_id, e)
             return []
 
-    def count(self) -> int:
+    def clear_all(self) -> None:
+        """Removes all stored memory vectors (used on world reset)."""
         try:
-            return self.collection.count()
-        except Exception:
-            return 0
+            existing = self.collection.get(include=[])
+            ids = existing.get("ids", []) if existing else []
+            if ids:
+                self.collection.delete(ids=ids)
+        except Exception as e:
+            logger.warning("Failed to clear ChromaDB collection: %s", e)
 
 # Singleton instance
 chroma_service = ChromaService()

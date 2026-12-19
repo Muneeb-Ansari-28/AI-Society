@@ -1,4 +1,21 @@
-const API_BASE = 'http://localhost:8000';
+import type {
+  BackendAgentDTO,
+  BackendEventDTO,
+  BackendWorldDTO,
+  ConversationEvent,
+  MemoryItem,
+  PromiseItem,
+  RelationshipInfo,
+  SaveLoadResponse,
+} from '../types/simulation';
+
+const API_HOST = typeof window !== 'undefined' && window.location.hostname
+  ? window.location.hostname
+  : 'localhost';
+const API_PROTOCOL = typeof window !== 'undefined' && window.location.protocol === 'https:'
+  ? 'https'
+  : 'http';
+const API_BASE = `${API_PROTOCOL}://${API_HOST}:8000`;
 
 export interface HealthResponse {
   status: string;
@@ -14,6 +31,25 @@ export interface InteractResponse {
   mood: string;
 }
 
+export interface ActionExecutionResult {
+  status: string;
+  agent_id: string;
+  agent_name: string;
+  action: string;
+  location: string;
+  target?: string | null;
+  reason: string;
+  dialogue?: string | null;
+  action_detail: string;
+  description: string;
+  energy: number;
+  happiness: number;
+  inventory: Record<string, number>;
+  relationships?: Record<string, RelationshipInfo>;
+  event_id?: string | number;
+  time: string;
+}
+
 export interface DecisionResponse {
   agent: string;
   decision: {
@@ -23,22 +59,8 @@ export interface DecisionResponse {
     reason: string;
     dialogue?: string | null;
   };
-  execution: {
-    status: string;
-    agent_id: string;
-    agent_name: string;
-    action: string;
-    location: string;
-    target?: string | null;
-    reason: string;
-    dialogue?: string | null;
-    action_detail: string;
-    description: string;
-    energy: number;
-    happiness: number;
-    inventory: Record<string, number>;
-    time: string;
-  };
+  execution: ActionExecutionResult;
+  conversation?: ConversationEvent | null;
 }
 
 export const api = {
@@ -52,25 +74,19 @@ export const api = {
     }
   },
 
-  async getAgents(): Promise<any[]> {
+  async getAgents(): Promise<BackendAgentDTO[]> {
     const res = await fetch(`${API_BASE}/api/agents`);
     if (!res.ok) throw new Error('Failed to fetch agents');
     return await res.json();
   },
 
-  async getAgent(agentId: string): Promise<any> {
-    const res = await fetch(`${API_BASE}/api/agents/${agentId}`);
-    if (!res.ok) throw new Error(`Failed to fetch agent ${agentId}`);
-    return await res.json();
-  },
-
-  async getAgentMemories(agentId: string, limit: number = 10): Promise<any[]> {
+  async getAgentMemories(agentId: string, limit: number = 10): Promise<MemoryItem[]> {
     const res = await fetch(`${API_BASE}/api/agents/${agentId}/memories?limit=${limit}`);
     if (!res.ok) throw new Error(`Failed to fetch memories for ${agentId}`);
     return await res.json();
   },
 
-  async searchAgentMemories(agentId: string, query: string, limit: number = 5): Promise<any[]> {
+  async searchAgentMemories(agentId: string, query: string, limit: number = 5): Promise<MemoryItem[]> {
     const res = await fetch(`${API_BASE}/api/agents/${agentId}/memories/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -80,13 +96,13 @@ export const api = {
     return await res.json();
   },
 
-  async getAgentPromises(agentId: string): Promise<any[]> {
+  async getAgentPromises(agentId: string): Promise<PromiseItem[]> {
     const res = await fetch(`${API_BASE}/api/agents/${agentId}/promises`);
     if (!res.ok) throw new Error(`Failed to fetch promises for ${agentId}`);
     return await res.json();
   },
 
-  async fulfillPromise(promiseId: number): Promise<any> {
+  async fulfillPromise(promiseId: number): Promise<{ status: string; promise_id: number }> {
     const res = await fetch(`${API_BASE}/api/agents/promises/${promiseId}/fulfill`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,13 +111,17 @@ export const api = {
     return await res.json();
   },
 
-  async getAgentRelationships(agentId: string): Promise<Record<string, any>> {
-    const res = await fetch(`${API_BASE}/api/agents/${agentId}/relationships`);
-    if (!res.ok) throw new Error(`Failed to fetch relationships for ${agentId}`);
+  async moveAgent(agentId: string, location: string): Promise<ActionExecutionResult> {
+    const res = await fetch(`${API_BASE}/api/agents/${agentId}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ location }),
+    });
+    if (!res.ok) throw new Error(`Failed to move agent ${agentId} to ${location}`);
     return await res.json();
   },
 
-  async triggerConversation(agentId: string, targetId: string): Promise<any> {
+  async triggerConversation(agentId: string, targetId: string): Promise<ConversationEvent> {
     const res = await fetch(`${API_BASE}/api/agents/${agentId}/converse/${targetId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -129,43 +149,47 @@ export const api = {
     return await res.json();
   },
 
-  async getWorldState(): Promise<any> {
+  async getWorldState(): Promise<BackendWorldDTO> {
     const res = await fetch(`${API_BASE}/api/simulation/world`);
     if (!res.ok) throw new Error('Failed to fetch world state');
     return await res.json();
   },
 
-  async getEvents(limit: number = 30): Promise<any[]> {
+  async getEvents(limit: number = 30): Promise<BackendEventDTO[]> {
     const res = await fetch(`${API_BASE}/api/simulation/events?limit=${limit}`);
     if (!res.ok) throw new Error('Failed to fetch events');
     return await res.json();
   },
 
-  async startSimulation(): Promise<any> {
+  async startSimulation(): Promise<{ status: string; is_running: boolean }> {
     const res = await fetch(`${API_BASE}/api/simulation/start`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to start simulation');
     return await res.json();
   },
 
-  async pauseSimulation(): Promise<any> {
+  async pauseSimulation(): Promise<{ status: string; is_running: boolean }> {
     const res = await fetch(`${API_BASE}/api/simulation/pause`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to pause simulation');
     return await res.json();
   },
 
-  async setSpeed(speed: number): Promise<any> {
+  async setSpeed(speed: number): Promise<{ status: string; speed: number }> {
     const res = await fetch(`${API_BASE}/api/simulation/speed`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ speed }),
     });
+    if (!res.ok) throw new Error('Failed to update simulation speed');
     return await res.json();
   },
 
-  async resetSimulation(): Promise<any> {
+  async resetSimulation(): Promise<SaveLoadResponse> {
     const res = await fetch(`${API_BASE}/api/simulation/reset`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to reset simulation');
     return await res.json();
   },
 
-  async saveSimulation(saveName: string = 'quicksave'): Promise<any> {
+  async saveSimulation(saveName: string = 'quicksave'): Promise<SaveLoadResponse> {
     const res = await fetch(`${API_BASE}/api/simulation/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -175,19 +199,18 @@ export const api = {
     return await res.json();
   },
 
-  async loadSimulation(saveName: string = 'quicksave'): Promise<any> {
+  async loadSimulation(saveName: string = 'quicksave'): Promise<SaveLoadResponse> {
     const res = await fetch(`${API_BASE}/api/simulation/load`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ save_name: saveName }),
     });
-    if (!res.ok) throw new Error('Failed to load simulation state');
-    return await res.json();
-  },
-
-  async getSaveInfo(saveName: string = 'quicksave'): Promise<any> {
-    const res = await fetch(`${API_BASE}/api/simulation/save/info?name=${saveName}`);
-    if (!res.ok) return { exists: false };
+    if (!res.ok) {
+      if (res.status === 404) {
+        throw new Error('NOT_FOUND');
+      }
+      throw new Error(`HTTP_${res.status}`);
+    }
     return await res.json();
   },
 };

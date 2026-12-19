@@ -49,7 +49,7 @@ export interface PromiseItem {
   content: string;
   day_made: number;
   deadline_day: number;
-  status: 'active' | 'fulfilled' | 'broken';
+  status: 'active' | 'fulfilled' | 'broken' | 'expired';
   created_at?: string;
 }
 
@@ -63,13 +63,11 @@ export interface AgentState {
   currentAction: ActionType;
   actionDetail: string;
   currentLocation: string;
-  targetLocation: string | null;
   x: number;
   y: number;
   inventory: Record<string, number>;
   relationships: Record<string, RelationshipInfo>;
   recentMemories: string[];
-  dialogue?: string | null;
 }
 
 export interface VillageLocation {
@@ -119,4 +117,50 @@ export interface WorldState {
   weather: 'Sunny' | 'Breezy' | 'Cloudy' | 'Rainy';
   isRunning: boolean;
   speed: number;
+}
+
+export interface BackendAgentDTO {
+  id: string;
+  name: string;
+  occupation: string;
+  color: string;
+  energy: number;
+  happiness: number;
+  location: string;
+  current_action: ActionType;
+  action_detail: string;
+  inventory: Record<string, number>;
+  relationships: Record<string, RelationshipInfo>;
+  recent_memories: string[];
+}
+
+export interface BackendWorldDTO {
+  day: number;
+  time_minutes: number;
+  weather: 'Sunny' | 'Breezy' | 'Cloudy' | 'Rainy';
+  is_running: boolean;
+  speed: number;
+  timeString?: string;
+  period?: 'Morning' | 'Afternoon' | 'Evening' | 'Night';
+  isRunning?: boolean;
+}
+
+export interface BackendEventDTO {
+  id: string | number;
+  agent_id: string;
+  agent_name: string;
+  type: string;
+  description: string;
+  location?: string;
+  time: string;
+}
+
+export interface SaveLoadResponse {
+  status: string;
+  message?: string;
+  save_name?: string;
+  saved_at?: string;
+  restored_at?: string;
+  world?: BackendWorldDTO;
+  agents?: BackendAgentDTO[];
 }

@@ -1,6 +1,6 @@
 import json
 from typing import List
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket
 
 class ConnectionManager:
     def __init__(self):
@@ -17,7 +17,7 @@ class ConnectionManager:
     async def broadcast(self, data: dict):
         message = json.dumps(data)
         dead_connections = []
-        for connection in self.active_connections:
+        for connection in list(self.active_connections):
             try:
                 await connection.send_text(message)
             except Exception:

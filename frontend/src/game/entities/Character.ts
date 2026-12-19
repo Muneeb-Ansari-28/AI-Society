@@ -55,7 +55,6 @@ export class Character extends Phaser.GameObjects.Container {
       currentAction: 'idle',
       actionDetail: 'Observing the morning village',
       currentLocation: personality.homeLocation,
-      targetLocation: null,
       x,
       y,
       inventory: { coins: 15, food: 3, wood: 1 },
@@ -252,6 +251,17 @@ export class Character extends Phaser.GameObjects.Container {
     return this.isMoving;
   }
 
+  public stopMovement() {
+    this.isMoving = false;
+    this.path = [];
+    this.currentPathIndex = 0;
+    this.onReachCallback = null;
+    this.stuckTimer = 0;
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    if (body) body.setVelocity(0, 0);
+    this.face(this.currentDirection);
+  }
+
   public walkTo(targetX: number, targetY: number, onReach?: () => void) {
     this.path = MovementSystem.findPath(this.x, this.y, targetX, targetY);
     this.currentPathIndex = 0;
@@ -373,5 +383,13 @@ export class Character extends Phaser.GameObjects.Container {
       this.onReachCallback = null;
       cb();
     }
+  }
+
+  protected override preDestroy() {
+    if (this.speechTimer) {
+      this.speechTimer.remove();
+      this.speechTimer = undefined;
+    }
+    super.preDestroy();
   }
 }

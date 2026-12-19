@@ -11,7 +11,8 @@ class SimulationWebSocket {
 
   constructor() {
     const host = window.location.hostname || 'localhost';
-    this.url = `ws://${host}:8000/ws/simulation`;
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    this.url = `${wsProtocol}://${host}:8000/ws/simulation`;
   }
 
   public connect(): void {
@@ -99,7 +100,7 @@ class SimulationWebSocket {
     }, 4000);
   }
 
-  private handleMessage(msg: { type: string; data: any }): void {
+  private handleMessage(msg: { type: string; data: unknown }): void {
     switch (msg.type) {
       case 'agent_action':
         EventBus.emit('backend-agent-action', msg.data);
@@ -121,6 +122,9 @@ class SimulationWebSocket {
         break;
       case 'world_reset':
         EventBus.emit('backend-world-reset', msg.data);
+        break;
+      case 'simulation_saved':
+        EventBus.emit('backend-simulation-saved', msg.data);
         break;
       default:
         // Generic forwarder

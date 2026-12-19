@@ -1,7 +1,6 @@
 import React from 'react';
 import type { AgentState } from '../types/simulation';
 import { AGENT_PERSONALITIES } from '../game/personalities';
-import { EventBus } from '../game/EventBus';
 
 interface VillagersBarProps {
   agents: AgentState[];
@@ -54,10 +53,7 @@ export const VillagersBar: React.FC<VillagersBarProps> = ({
           return (
             <button
               key={p.id}
-              onClick={() => {
-                onSelectAgent(p.id);
-                EventBus.emit('select-agent', p.id);
-              }}
+              onClick={() => onSelectAgent(p.id)}
               style={{
                 borderColor: isSelected ? p.color : undefined,
                 boxShadow: isSelected ? `0 0 12px ${p.color}40` : undefined,

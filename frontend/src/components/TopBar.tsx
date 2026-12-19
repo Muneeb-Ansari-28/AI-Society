@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { Play, Pause, RotateCcw, Save, Download, Sun, Clock, Users, Loader2 } from 'lucide-react';
 import type { WorldState } from '../types/simulation';
 import { EventBus } from '../game/EventBus';
-import { api } from '../services/api';
+import { api, type HealthResponse } from '../services/api';
 import type { WSConnectionStatus } from '../services/websocket';
 
 interface TopBarProps {
   worldState: WorldState;
   wsStatus: WSConnectionStatus;
+  health?: HealthResponse | null;
+  agentCount?: number;
   onSaveNotice: (message?: string) => void;
   onOpenSocial: () => void;
 }
@@ -15,6 +17,8 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   worldState,
   wsStatus,
+  health,
+  agentCount = 5,
   onSaveNotice,
   onOpenSocial,
 }) => {
@@ -37,15 +41,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   const resetWorld = async () => {
-    if (window.confirm('Reset village world to Day 1 Morning initial state?')) {
+    if (!window.confirm('Reset village world to Day 1 Morning initial state?')) return;
+
+    if (wsStatus === 'connected') {
       try {
         await api.resetSimulation();
-        EventBus.emit('reset-world');
-        onSaveNotice('World reset to Day 1 Morning initial state.');
+        return;
       } catch (err) {
-        console.warn('Reset failed:', err);
+        console.warn('Backend reset failed, resetting local simulation:', err);
       }
     }
+
+    EventBus.emit('reset-world');
+    onSaveNotice('World reset to Day 1 Morning initial state.');
   };
 
   const handleSave = async () => {
@@ -68,8 +76,13 @@ export const TopBar: React.FC<TopBarProps> = ({
       try {
         const res = await api.loadSimulation('quicksave');
         onSaveNotice(res.message || 'Snapshot quicksave restored successfully!');
-      } catch {
-        onSaveNotice('No quicksave snapshot found to restore.');
+      } catch (err) {
+        const isNotFound = err instanceof Error && err.message === 'NOT_FOUND';
+        onSaveNotice(
+          isNotFound
+            ? 'No quicksave snapshot found to restore.'
+            : 'Failed to load snapshot (backend offline or unreachable).'
+        );
       } finally {
         setIsLoading(false);
       }
@@ -92,15 +105,22 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <div className="flex items-center gap-2 bg-emerald-950/70 border border-emerald-800/80 px-3 py-1 rounded-full text-xs text-emerald-300 font-medium">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span>5 agents active</span>
+          <span>{agentCount} agents active</span>
         </div>
 
         {/* AI Backend Connection Badge */}
         {wsStatus === 'connected' ? (
-          <div className="hidden md:flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-700/80 px-2.5 py-1 rounded-full text-xs text-emerald-300 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Ollama: llama3.2 (Live)</span>
-          </div>
+          health && !health.ollama_connected ? (
+            <div className="hidden md:flex items-center gap-1.5 bg-amber-950/80 border border-amber-700/80 px-2.5 py-1 rounded-full text-xs text-amber-300 font-mono">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <span>Backend Live · Ollama Offline</span>
+            </div>
+          ) : (
+            <div className="hidden md:flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-700/80 px-2.5 py-1 rounded-full text-xs text-emerald-300 font-mono">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Ollama: {health?.ollama_model || 'llama3.2'} (Live)</span>
+            </div>
+          )
         ) : wsStatus === 'connecting' ? (
           <div className="hidden md:flex items-center gap-1.5 bg-amber-950/70 border border-amber-800/80 px-2.5 py-1 rounded-full text-xs text-amber-300 font-mono">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
@@ -183,6 +203,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={resetWorld}
           className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-gray-800 transition-colors"
           title="Reset Simulation to Day 1"
+          aria-label="Reset simulation to Day 1"
         >
           <RotateCcw size={14} />
         </button>

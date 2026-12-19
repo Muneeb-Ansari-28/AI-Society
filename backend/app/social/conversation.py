@@ -1,8 +1,7 @@
 import json
 import logging
 import re
-import random
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from ..database.repository import Repository
 from ..llm.ollama_client import ollama_client
@@ -29,18 +28,20 @@ class ConversationEngine:
         world = Repository.get_world_state(db)
         current_day = world.get("day", 1)
 
-        # Semantic memories relevant to the other villager
-        memories_a_objs = memory_manager.search_relevant_memories(
+        # Semantic memories relevant to the other villager (offloaded embedding/ChromaDB I/O)
+        memories_a_objs = await memory_manager.search_relevant_memories_async(
             db=db,
             agent_id=agent_a["id"],
             query=f"Interactions, trades, and history with {agent_b['name']}",
-            n_results=2
+            n_results=2,
+            current_day=current_day,
         )
-        memories_b_objs = memory_manager.search_relevant_memories(
+        memories_b_objs = await memory_manager.search_relevant_memories_async(
             db=db,
             agent_id=agent_b["id"],
             query=f"Interactions, trades, and history with {agent_a['name']}",
-            n_results=2
+            n_results=2,
+            current_day=current_day,
         )
         memories_a = [m["text"] for m in memories_a_objs]
         memories_b = [m["text"] for m in memories_b_objs]
@@ -110,16 +111,29 @@ class ConversationEngine:
 
             data = json.loads(text)
 
-            # Validate structure
-            topic = data.get("topic", "village life")
+            # Validate structure & clamp LLM deltas
+            topic = str(data.get("topic") or "village life")
             dialogue_list = data.get("dialogue", [])
-            outcome = data.get("outcome", f"{agent_a['name']} and {agent_b['name']} shared a friendly chat.")
-            trust_delta = int(data.get("trust_delta", 2))
-            friendship_delta = int(data.get("friendship_delta", 3))
+            outcome = str(data.get("outcome") or f"{agent_a['name']} and {agent_b['name']} shared a friendly chat.")
+            try:
+                trust_delta = max(-10, min(10, int(data.get("trust_delta", 2))))
+            except (TypeError, ValueError):
+                trust_delta = 2
+            try:
+                friendship_delta = max(-10, min(10, int(data.get("friendship_delta", 3))))
+            except (TypeError, ValueError):
+                friendship_delta = 3
 
-            if len(dialogue_list) >= 2:
+            if (
+                isinstance(dialogue_list, list)
+                and len(dialogue_list) >= 2
+                and isinstance(dialogue_list[0], dict)
+                and isinstance(dialogue_list[1], dict)
+            ):
                 line_a = str(dialogue_list[0].get("text", "")).strip('"\n ')
                 line_b = str(dialogue_list[1].get("text", "")).strip('"\n ')
+                if not line_a or not line_b:
+                    line_a, line_b = ConversationEngine._get_fallback_dialogue(agent_a["id"], agent_b["id"])
             else:
                 line_a, line_b = ConversationEngine._get_fallback_dialogue(agent_a["id"], agent_b["id"])
 
@@ -160,8 +174,8 @@ class ConversationEngine:
 
         detected_promise = new_promise_a or new_promise_b
 
-        # Store memories for both agents in MemoryManager (with ChromaDB indexing)
-        memory_manager.add_memory(
+        # Store memories for both agents in MemoryManager (offloaded embedding/ChromaDB I/O)
+        await memory_manager.add_memory_async(
             db=db,
             agent_id=agent_a["id"],
             text=f"Spoke with {agent_b['name']} about {topic}: '{line_a}'",
@@ -171,7 +185,7 @@ class ConversationEngine:
             day=current_day,
             is_promise=bool(new_promise_a),
         )
-        memory_manager.add_memory(
+        await memory_manager.add_memory_async(
             db=db,
             agent_id=agent_b["id"],
             text=f"Discussed {topic} with {agent_a['name']}: '{line_b}'",
@@ -242,6 +256,14 @@ class ConversationEngine:
             ("emma", "leo"): (
                 "Leo, make sure to take breaks and not work through the chilly evening in the shed.",
                 "Just finishing these dovetail joints, Emma... but thank you for looking out for me."
+            ),
+            ("emma", "noah"): (
+                "Noah, did the caravan bring any dried chamomile or ginger root this week?",
+                "Set aside the freshest bundle just for your clinic, Emma. Fair price as always."
+            ),
+            ("leo", "mia"): (
+                "Mia, those warm cinnamon rolls carried all the way over to the workshop.",
+                "Come grab a basket whenever you take a break, Leo—I'll trade you for a sturdy shelf!"
             ),
             ("leo", "noah"): (
                 "Noah, did the caravan bring the new tempered steel saw blades?",

@@ -1,4 +1,3 @@
-import json
 from typing import Dict, Any, List, Optional
 
 VALID_ACTIONS = ["move", "work", "talk", "trade", "help", "rest", "idle"]

@@ -29,7 +29,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
   const agentId = agent?.id;
 
   useEffect(() => {
-    if (!agentId) return;
+    if (!agentId || activeTab !== 'memory') return;
+    let cancelled = false;
     const fetchMemoryData = async () => {
       setIsLoadingMemories(true);
       try {
@@ -37,17 +38,24 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
           api.getAgentMemories(agentId, 25),
           api.getAgentPromises(agentId),
         ]);
-        setDetailedMemories(mems);
-        setPromises(prom);
+        if (!cancelled) {
+          setDetailedMemories(mems);
+          setPromises(prom);
+        }
       } catch (err) {
-        console.warn('Failed to fetch memory data:', err);
+        if (!cancelled) {
+          console.warn('Failed to fetch memory data:', err);
+        }
       } finally {
-        setIsLoadingMemories(false);
+        if (!cancelled) {
+          setIsLoadingMemories(false);
+        }
       }
     };
-    if (activeTab === 'memory') {
-      fetchMemoryData();
-    }
+    void fetchMemoryData();
+    return () => {
+      cancelled = true;
+    };
   }, [agentId, activeTab]);
 
   if (!agent) {
@@ -411,14 +419,14 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
                 <span>Send to Location</span>
               </label>
               <div className="grid grid-cols-2 gap-1.5">
-                {Object.values(VILLAGE_LOCATIONS).slice(0, 6).map((loc) => (
+                {Object.values(VILLAGE_LOCATIONS).map((loc) => (
                   <button
                     key={loc.id}
                     onClick={() => handleCommandMove(loc.id)}
                     className="px-2.5 py-1.5 text-[11px] bg-gray-950 hover:bg-gray-800 text-gray-300 rounded-lg border border-gray-800 truncate text-left transition-colors"
                     title={loc.name}
                   >
-                    {loc.name.split(' ')[0]}
+                    {loc.name.split(' & ')[0]}
                   </button>
                 ))}
               </div>
@@ -620,6 +628,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
                         className={`p-2 rounded-lg border text-[11px] space-y-1 ${
                           p.status === 'fulfilled'
                             ? 'bg-emerald-950/20 border-emerald-900/40 text-gray-400'
+                            : p.status === 'broken' || p.status === 'expired'
+                            ? 'bg-rose-950/20 border-rose-900/50 text-gray-400'
                             : 'bg-gray-900/90 border-gray-800 text-gray-200'
                         }`}
                       >
@@ -639,10 +649,18 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
                             className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
                               p.status === 'fulfilled'
                                 ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/60'
+                                : p.status === 'broken' || p.status === 'expired'
+                                ? 'bg-rose-950/60 text-rose-300 border border-rose-800/80'
                                 : 'bg-amber-950/60 text-amber-300 border border-amber-800/80'
                             }`}
                           >
-                            {p.status === 'fulfilled' ? '✓ Fulfilled' : '⏳ Active'}
+                            {p.status === 'fulfilled'
+                              ? '✓ Fulfilled'
+                              : p.status === 'broken'
+                              ? '✕ Broken'
+                              : p.status === 'expired'
+                              ? '⌛ Expired'
+                              : '⏳ Active'}
                           </span>
                           {p.status === 'active' && isPromiser && (
                             <button
@@ -674,6 +692,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({ agent, onClose }) => {
                     try {
                       const mems = await api.getAgentMemories(agent.id, 25);
                       setDetailedMemories(mems);
+                    } catch (err) {
+                      console.warn('Failed to refresh memories:', err);
                     } finally {
                       setIsLoadingMemories(false);
                     }
